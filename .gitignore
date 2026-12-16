@@ -1,0 +1,11 @@
+# Dados de runtime (logs, backups, utilizadores)
+data/
+NexusOS/data/
+
+# Chaves de autenticação
+*.key
+
+# Ficheiros do editor e do sistema
+*.swp
+.DS_Store
+Thumbs.db
