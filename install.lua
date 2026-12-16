@@ -1,17 +1,24 @@
 -- install.lua
 -- Instala o NexusOS a partir do GitHub. Uso: lua /install.lua
-local internet = require("internet")
+local component = require("component")
 local fs = require("filesystem")
+
+if not component.isAvailable("internet") then
+  error("Sem placa Internet. Instala uma Internet Card e reinicia.")
+end
+
+local internet = component.internet
 
 local BASE = "https://raw.githubusercontent.com/pmiguel10766-stack/nexusos/main/"
 
 -- Ficheiros a descarregar (fonte única). src = caminho no repositório, dst = destino no disco.
 local FILES = {
-  { src = "init.lua",              dst = "/init.lua" },
   { src = "boot/nexus.lua",        dst = "/boot/nexus.lua" },
   { src = "NexusOS/kernel.lua",    dst = "/NexusOS/kernel.lua" },
   { src = "NexusOS/ui/hub.lua",    dst = "/NexusOS/ui/hub.lua" },
   { src = "NexusOS/config.cfg",    dst = "/NexusOS/config.cfg", keep = true },
+  -- Ficheiro de arranque por último para não substituir antes do fim
+  { src = "init.lua",              dst = "/init.lua" },
 }
 
 -- Pastas a criar (o Git não guarda pastas vazias, por isso são criadas aqui)
@@ -32,27 +39,41 @@ local function ensureDir(path)
   end
 end
 
+local function closeHandle(handle)
+  if handle and handle.close then
+    pcall(handle.close)
+  end
+end
+
 -- Descarrega um URL para um ficheiro. Devolve true ou false, mensagem.
 local function download(url, dest)
   local handle, err = internet.request(url)
   if not handle then
-    return false, err
+    return false, err or "falha ao iniciar pedido HTTP"
+  end
+
+  if handle.finishConnect then
+    local ok, cerr = handle.finishConnect()
+    if not ok then
+      closeHandle(handle)
+      return false, cerr or "falha ao concluir conexão"
+    end
   end
 
   local f, ferr = io.open(dest, "wb")
   if not f then
-    handle:close()
+    closeHandle(handle)
     return false, "não consegui abrir " .. dest .. " (" .. tostring(ferr) .. ")"
   end
 
   while true do
-    local chunk, reason = handle:read(math.huge)
+    local chunk, reason = handle.read(4096)
     if chunk then
       f:write(chunk)
     else
       if reason then
         f:close()
-        handle:close()
+        closeHandle(handle)
         return false, reason
       end
       break -- fim do ficheiro
@@ -60,7 +81,7 @@ local function download(url, dest)
   end
 
   f:close()
-  handle:close()
+  closeHandle(handle)
   return true
 end
 
